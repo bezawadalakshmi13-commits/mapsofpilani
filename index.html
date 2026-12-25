@@ -157,10 +157,25 @@ section{padding:16px}.chips{padding:14px 16px 4px}#list{padding:4px 8px 12px}#ms
 #go{padding-top:4px}#dial{width:150px;height:150px;margin-bottom:10px}#go strong{font-size:23px}
 .leaflet-top.leaflet-left{top:env(safe-area-inset-top)}.leaflet-control-attribution{font-size:11px;border-radius:0 0 8px 0;margin:0!important;max-width:calc(100vw - 80px)}
 footer{padding-bottom:calc(24px + env(safe-area-inset-bottom))}}
+/* Opening screen. body.intro: waiting for the button. body.rising: the camera is on its way up. */
+#intro{position:fixed;z-index:20;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 max(24px,7vw);color:#fff;pointer-events:none;transition:opacity .45s ease-out,transform .6s cubic-bezier(.4,0,1,1)}
+#intro::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#10171eee,#10171e99 38%,#10171e00 68%)}
+#intro h2{font-size:clamp(52px,8vw,112px);line-height:.92;font-weight:800;font-stretch:118%;letter-spacing:-.025em;margin:0;max-width:5em}
+#intro p{font-size:clamp(18px,1.7vw,23px);line-height:1.4;margin:20px 0 32px;color:#dfe6ec}
+#intro button{pointer-events:auto;min-height:60px;padding:8px 32px;border:0;border-radius:30px;background:#c5401d;color:#fff;font-size:20px;transition:background .15s,transform .15s}
+#intro button:hover{background:#d9431a}#intro button:active{transform:scale(.97)}#intro button:focus-visible{outline:3px solid #fff;outline-offset:4px}
+body.intro{background:#1a232d}.intro #three,.intro #map{opacity:0}.introready #three{opacity:1;transition:opacity .9s ease-out}.intro #load3{display:none}
+#side,.c3,.pins{transition:transform .8s cubic-bezier(.2,.8,.2,1),opacity .6s ease-out}
+.intro #side,.rising #side{transform:translateX(calc(-100% - 40px));visibility:hidden}
+.intro .c3,.rising .c3,.intro .pins,.rising .pins{opacity:0;visibility:hidden}
+.rising #intro{opacity:0;transform:translateY(-24px)}
+@media(max-width:800px){#intro{justify-content:flex-end;padding:0 24px max(48px,9vh)}#intro::before{background:linear-gradient(0deg,#10171ef5,#10171ea0 45%,#10171e00 72%)}
+.intro #side,.rising #side{transform:translateY(105%)}#side{transition:height .22s ease-out,transform .8s cubic-bezier(.2,.8,.2,1)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
+<div id="intro" hidden><h2>Maps of Pilani</h2><p>Find your room at BITS Pilani.</p><button id="begin">Start moving</button></div>
 <div id="side">
 <button id="grip" aria-label="Make panel taller or shorter"></button>
 <main id="find">
@@ -367,15 +382,21 @@ control('<button id="tomap" aria-label="Campus map" title="Campus map">Map</butt
 // The street map stays underneath for floor plans, editing, and devices without 3D.
 let v3=null,on3=false,busy3=false,look='map',back3=null;
 function setLook3(l){look=l;const b=$('look3'),t=l==='map'?'Realistic 3D view':'Campus map';b.textContent=l==='map'?'3D':'Map';b.title=t;b.setAttribute('aria-label',t);$('three').classList.toggle('maplook',l==='map');v3?.setLook(l)}
+/* Opening screen: shown on a plain visit, skipped for shared links so they go straight to the route. */
+let opening=false,pressed=false;const cls=document.body.classList;
+function openIntro(){opening=true;pressed=false;cls.add('intro');$('side').inert=true;$('intro').hidden=false}
+function endIntro(){if(!opening)return;opening=false;if(v3&&cls.contains('intro'))v3.rise();cls.remove('intro','introready','rising');$('side').inert=false;setTimeout(()=>$('intro').hidden=true,500)}
+function riseUp(){cls.add('rising');cls.remove('intro');v3.rise(endIntro);setTimeout(()=>{if(opening)cls.remove('rising'),$('side').inert=false,$('intro').hidden=true},2100)}
+$('begin').onclick=()=>{if(pressed)return;pressed=true;if(cls.contains('introready'))riseUp();else $('begin').textContent='Loading the campus'};
 async function show3(on,l=look,auto=false){
   if(!on){on3=false;v3?.show(false);$('three').hidden=true;map.invalidateSize();if(!editing)$('tomap').focus({preventScroll:true});return}
   $('three').hidden=false;on3=true;setLook3(l);
   if(!v3){if(busy3)return;busy3=true;$('load3').hidden=false;await new Promise(r=>setTimeout(r,60));
     try{const m=await Promise.race([import('./campus3d.js'),new Promise((_,no)=>setTimeout(()=>no(Error('3D took too long to load')),15000))]);if(!on3)return;v3=m.open3d($('three'),{data:()=>D,cover,dest:()=>base(to)?.n,start:()=>base(from)?.n,pick:n=>{const p=D.places.find(p=>p.n===n);if(p)pickNext(p)},
       icon:p=>[cat(p.c)[0],svg(cat(p.c)[1])],state:()=>({from,to,fix,route:cur?.pts})});v3.setLook(look)}
-    catch(e){console.error(e);$('three').hidden=true;on3=false;map.invalidateSize();if(!auto)say(location.protocol==='file:'?'The 3D view works on the website, not when the file is opened from your computer.':'The 3D view could not start on this device. The 2D map has everything you need.');return}
+    catch(e){console.error(e);endIntro();$('three').hidden=true;on3=false;map.invalidateSize();if(!auto)say(location.protocol==='file:'?'The 3D view works on the website, not when the file is opened from your computer.':'The 3D view could not start on this device. The 2D map has everything you need.');return}
     finally{busy3=false;$('load3').hidden=true;$('three').view=v3}}
-  if(!on3)return;v3.show(true);v3.refresh(!!(from||to))}
+  if(!on3)return;v3.show(true);v3.refresh(!!(from||to));if(opening){v3.intro();cls.add('introready');if(pressed)riseUp()}}
 document.querySelector('.c3').onclick=e=>{const z=e.target.closest('button')?.dataset.z;if(z==='2d')show3(false);else if(z==='look'){setLook3(look==='map'?'real':'map');v3?.refresh(!!(from||to))}else if(!v3)return;else if(z==='in')v3.zoom(.7);else if(z==='out')v3.zoom(1.4);else if(z==='turn')v3.spin(Math.PI/4);else if(z==='home')v3.home()};
 function setLevel(l){level=l;document.querySelectorAll('[data-l]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===l))}
 setLevel('0');
@@ -656,10 +677,10 @@ $('save').onclick=()=>{const json=JSON.stringify(D).replace(/</g,'\\u003c');
 let sure=0;$('reset').onclick=()=>{if(!sure){sure=setTimeout(()=>{sure=0;$('reset').textContent='Discard my changes'},4000);$('reset').textContent='Press again to discard';return}
   clearTimeout(sure);sure=0;$('reset').textContent='Discard my changes';undo.push(JSON.stringify(D));D=JSON.parse(ORIG);upgrade();refresh();store.del();est('Back to the version in this file.')};
 
-function mode(){editing=location.hash==='#edit';if(editing){back3=on3?look:null;if(on3)show3(false)}$('edit').hidden=!editing;$('find').hidden=editing;hand.clearLayers();stopWalk();
+function mode(){editing=location.hash==='#edit';if(editing)endIntro();if(editing){back3=on3?look:null;if(on3)show3(false)}$('edit').hidden=!editing;$('find').hidden=editing;hand.clearLayers();stopWalk();
   from=to=null;map.getContainer().style.cursor='';if(editing)setTool('select');refresh();
   if(!editing&&first){const q=new URLSearchParams(location.search),g=k=>{const v=q.get(k),p=D.places.find(p=>slug(p.n)===v)||(v&&D.places.find(p=>p.aka?.some(a=>slug(a)===v)));return p?(q.get(k+'room')&&findRoom(p,q.get(k+'room')))||p:null};from=g('from');to=g('to');if(to&&!from)from=ME}
-  const v=new URLSearchParams(location.search).get('view'),l=editing?null:first?(v==='2d'?null:v==='3d'?'real':'map'):back3;first=false;update(true);if(l)show3(true,l,true)}
+  const v=new URLSearchParams(location.search).get('view'),l=editing?null:first?(v==='2d'?null:v==='3d'?'real':'map'):back3;if(first&&l==='map'&&!from&&!to)openIntro();first=false;update(true);if(l)show3(true,l,true)}
 addEventListener('hashchange',mode);mode();
 }
 </script>
