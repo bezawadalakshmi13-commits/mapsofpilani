@@ -245,9 +245,10 @@ export function open3d(el,api){
       const r=[x-W,y-30,x+W,y];const no=p.z>1||r[0]<cx+6||r[2]>w-64||y<34||y>h-cy-6||(!q.big&&far>420)||far>1050||kept.some(k=>r[0]<k[2]&&r[2]>k[0]&&r[1]<k[3]&&r[3]>k[1]);
       q.s.style.visibility=no?'hidden':'visible';q.s.classList.toggle('on',q.n===d);if(!no){kept.push(r);q.s.style.transform=`translate(${x}px,${y}px) translate(-50%,-100%)`}}}
   let fly=null,idle=null;
+  // raf||= matters: moving the camera also calls wake(), and a second request here would pile up extra loops.
   function loop(t){raf=0;if(!on)return;if(fly){const k=still?1:Math.min(1,(t-fly.t0)/(fly.ms||1100)),e=fly.ms?(k<.5?4*k*k*k:1-Math.pow(2-2*k,3)/2):1-Math.pow(1-k,3);cam.position.lerpVectors(fly.a,fly.b,e);ctl.target.lerpVectors(fly.c,fly.d,e);if(k===1){const f=fly;fly=null;f.done?.()}dirty=true}
     if(idle&&!still){const a=Math.sin((t-idle.t0)*.0002)*.2;cam.position.set(idle.c.x+Math.sin(a)*idle.r,idle.y,idle.c.z+Math.cos(a)*idle.r);dirty=true}
-    const m=ctl.update();if(dirty||m){dirty=false;R.render(scene,cam);place();raf=requestAnimationFrame(loop)}else if(fly)raf=requestAnimationFrame(loop)}
+    const m=ctl.update();if(dirty||m){dirty=false;R.render(scene,cam);place();raf||=requestAnimationFrame(loop)}else if(fly)raf||=requestAnimationFrame(loop)}
   ctl.addEventListener('change',wake);ctl.addEventListener('start',()=>{fly=null});
   const go=(b,d)=>{fly={a:cam.position.clone(),b,c:ctl.target.clone(),d,t0:performance.now()};wake()};
   function size(){const w=el.clientWidth,h=el.clientHeight,[x,y]=api.cover();R.setSize(w,h);cam.aspect=w/h;cam.setViewOffset(w,h,-x/2,y/2,w,h);cam.updateProjectionMatrix();wake()}
